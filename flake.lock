@@ -3,16 +3,16 @@
     "cask-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1795862974,
-        "narHash": "sha256-hcS+pc/Fs2vX9Wk6TXFzjOku4PQqBmZhtjXPO/iqtwg=",
+        "lastModified": 1795946750,
+        "narHash": "sha256-bIFB6Fbu3MIgZdV6j4igzaoXWOxtE3Ad1mwdGBgXWl8=",
         "owner": "ndiruhniu",
         "repo": "cask",
-        "rev": "7b72bb0f4b3d8fbf91fe9af9c9878b5963e5b418",
+        "rev": "008ef29e3c518760c5c213e437268f489532ca47",
         "type": "github"
       },
       "original": {
         "owner": "ndiruhniu",
-        "ref": "v0.1.7",
+        "ref": "v0.1.8",
         "repo": "cask",
         "type": "github"
       }
