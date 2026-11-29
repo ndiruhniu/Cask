@@ -263,6 +263,7 @@ void MainWindow::buildUi()
     auto* runTermBtn = new IconPushButton(IconButton::Terminal);
     runTermBtn->setToolTip(tr("Run in terminal"));
     connect(runTermBtn, &QPushButton::clicked, this, [this] { runExe(true); });
+    runTermBtn->setFixedHeight(runBtn->sizeHint().height());  // exactly as tall as "Run…"
     auto* runGroup = new QHBoxLayout;  // the two buttons are joined: no gap between them
     runGroup->setSpacing(0);
     runGroup->addWidget(runBtn);
