@@ -260,9 +260,13 @@ void MainWindow::buildUi()
     auto* actions = new QHBoxLayout;
     auto* runBtn = new QPushButton(tr("Run…"));
     connect(runBtn, &QPushButton::clicked, this, [this] { runExe(false); });
-    auto* runTermBtn = new IconButton(IconButton::Terminal);
+    auto* runTermBtn = new IconPushButton(IconButton::Terminal);
     runTermBtn->setToolTip(tr("Run in terminal"));
-    connect(runTermBtn, &QToolButton::clicked, this, [this] { runExe(true); });
+    connect(runTermBtn, &QPushButton::clicked, this, [this] { runExe(true); });
+    auto* runGroup = new QHBoxLayout;  // the two buttons are joined: no gap between them
+    runGroup->setSpacing(0);
+    runGroup->addWidget(runBtn);
+    runGroup->addWidget(runTermBtn);
     auto* toolsBtn = new QPushButton(tr("Tools"));
     auto* menu = new QMenu(toolsBtn);
     auto addTool = [&](const QString& text, const QStringList& args) {
@@ -285,8 +289,7 @@ void MainWindow::buildUi()
     connect(folderBtn, &QPushButton::clicked, this, &MainWindow::openFolder);
     auto* delBtn = new QPushButton(tr("Delete prefix"));
     connect(delBtn, &QPushButton::clicked, this, &MainWindow::deletePrefix);
-    actions->addWidget(runBtn);
-    actions->addWidget(runTermBtn);
+    actions->addLayout(runGroup);
     actions->addWidget(toolsBtn);
     actions->addWidget(stopBtn);
     actions->addWidget(folderBtn);
