@@ -38,7 +38,7 @@ private slots:
     void deletePrefix();
     void openSettings();
     void showAbout();
-    void runExe();
+    void runExe(bool inTerminal = false);
     void openFolder();
     void applyRunner();
     void stopAll();

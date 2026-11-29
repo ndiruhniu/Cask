@@ -41,7 +41,7 @@ Cask/
 - D7VK, DXVK and VKD3D-Proton work like in Bottles: each has its own list, "Disabled" by default. Picking a
   version applies it (DLLs are copied to `system32`/`syswow64`, originals are backed up as `*.cask-bak`,
   DLL overrides are set through `regedit`); picking "Disabled" removes the component and restores the originals.
-- Run programs. Tools: Explorer, Control panel, winecfg, regedit, uninstaller, task manager, winetricks.
+- Run programs ("Run…", or the terminal button next to it to see the Wine output). Tools: Explorer, Control panel, winecfg, regedit, uninstaller, task manager, winetricks.
 - Programs list (the bottom panel of a prefix). Programs installed in the prefix appear in it automatically:
   Cask reads the Start Menu shortcuts (`.lnk`) of the prefix and lists the `.exe` files they point to
   (Wine's own programs, the Windows folder and uninstallers are left out). Add your own with "Add program...".
@@ -88,7 +88,7 @@ Cask/
 | Setting | What it does |
 |---|---|
 | Wine language | Empty = system language, otherwise the value for `LANG` and `LC_ALL` (for example `ru_RU.UTF-8`; you can type your own). |
-| GameMode | Programs started with "Run program…" are launched through `gamemoderun`. |
+| GameMode | Programs started with "Run…" are launched through `gamemoderun`. |
 | MangoHud | The same through `mangohud` (system package or portable, see below). `gamemoderun mangohud wine ...` when combined with GameMode. |
 | Environment variables | Any custom variables (for example `DXVK_HUD=fps`). **They do not replace variables managed by Cask**: `WINEPREFIX`, `WINEARCH`, `PATH`, `LANG`, `LC_ALL`, `DXVK_STATE_CACHE_PATH`, `DXVK_SHADER_CACHE_PATH`, `MESA_SHADER_CACHE_DIR`, `VKD3D_SHADER_CACHE_PATH`. The editor rejects these names. Everything else, including `WINEDEBUG`, is applied. |
 

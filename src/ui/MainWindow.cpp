@@ -6,6 +6,7 @@
 #include "core/Runner.h"
 #include "ui/EnvDialog.h"
 #include "ui/ElidedLabel.h"
+#include "ui/IconButton.h"
 #include "ui/NewPrefixDialog.h"
 #include "ui/ProgramsPanel.h"
 #include "ui/SettingsDialog.h"
@@ -257,8 +258,11 @@ void MainWindow::buildUi()
 
     // Actions (right under the prefix information)
     auto* actions = new QHBoxLayout;
-    auto* runBtn = new QPushButton(tr("Run program…"));
-    connect(runBtn, &QPushButton::clicked, this, &MainWindow::runExe);
+    auto* runBtn = new QPushButton(tr("Run…"));
+    connect(runBtn, &QPushButton::clicked, this, [this] { runExe(false); });
+    auto* runTermBtn = new IconButton(IconButton::Terminal);
+    runTermBtn->setToolTip(tr("Run in terminal"));
+    connect(runTermBtn, &QToolButton::clicked, this, [this] { runExe(true); });
     auto* toolsBtn = new QPushButton(tr("Tools"));
     auto* menu = new QMenu(toolsBtn);
     auto addTool = [&](const QString& text, const QStringList& args) {
@@ -282,6 +286,7 @@ void MainWindow::buildUi()
     auto* delBtn = new QPushButton(tr("Delete prefix"));
     connect(delBtn, &QPushButton::clicked, this, &MainWindow::deletePrefix);
     actions->addWidget(runBtn);
+    actions->addWidget(runTermBtn);
     actions->addWidget(toolsBtn);
     actions->addWidget(stopBtn);
     actions->addWidget(folderBtn);
@@ -337,13 +342,13 @@ void MainWindow::buildUi()
     m_gamemode = new QCheckBox(tr("GameMode"));
     m_gamemode->setToolTip(LaunchSettings::gamemodeBinary().isEmpty()
                                ? tr("gamemoderun was not found. Install the 'gamemode' package.")
-                               : tr("Programs started with 'Run program…' are launched through gamemoderun."));
+                               : tr("Programs started with 'Run…' are launched through gamemoderun."));
 
     m_mangohud = new QCheckBox(tr("MangoHud"));
     m_mangohud->setToolTip(LaunchSettings::mangohudBinary().isEmpty() && !LaunchSettings::hasPortableMangohud()
                                ? tr("mangohud was not found. Install the 'mangohud' package or put its files into %1.")
                                      .arg(LaunchSettings::mangohudDir() + QStringLiteral("/lib64"))
-                               : tr("Programs started with 'Run program…' are launched through mangohud. "
+                               : tr("Programs started with 'Run…' are launched through mangohud. "
                                     "Configure it with MANGOHUD_CONFIG in the environment variables."));
     m_discreteGpu = new QCheckBox(tr("Discrete GPU"));
     m_discreteGpu->setToolTip(tr("For laptops with two graphics cards: programs are run on the discrete GPU "
@@ -680,7 +685,7 @@ void MainWindow::showAbout()
     box.exec();
 }
 
-void MainWindow::runExe()
+void MainWindow::runExe(bool inTerminal)
 {
     const QString name = currentName();
     if (name.isEmpty())
@@ -692,7 +697,9 @@ void MainWindow::runExe()
         return;
     const QFileInfo fi(file);
     QString err;
-    if (!m_mgr.launch(name, PrefixManager::programArgs(file), fi.absolutePath(), &err, true))
+    const bool ok = inTerminal ? m_mgr.launchInTerminal(name, PrefixManager::programArgs(file), fi.absolutePath(), &err)
+                               : m_mgr.launch(name, PrefixManager::programArgs(file), fi.absolutePath(), &err, true);
+    if (!ok)
         QMessageBox::warning(this, QStringLiteral("Cask"), err);
 }
 
