@@ -5,12 +5,52 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QEvent>
 #include <QMessageBox>
+#include <QPalette>
 #include <QUrl>
 
 #include "core/Config.h"
 #include "core/DesktopIntegration.h"
 #include "core/I18n.h"
+
+namespace {
+
+// The desktop's platform theme sets the main colours of a dark palette (Window, Base, Text) but may leave the
+// roles Fusion uses for bevels and frames (Light, Midlight, Mid, Dark, Shadow) at the light defaults:
+// white lines then appear around the menu bar, buttons and lists. They are recomputed from the dark colours.
+void fixDarkPalette()
+{
+    QPalette pal = QApplication::palette();
+    if (pal.color(QPalette::Window).lightness() >= 128)
+        return;
+    const QPalette derived(pal.color(QPalette::Button), pal.color(QPalette::Window));
+    bool changed = false;
+    for (QPalette::ColorGroup g : {QPalette::Active, QPalette::Inactive, QPalette::Disabled})
+        for (QPalette::ColorRole r : {QPalette::Light, QPalette::Midlight, QPalette::Mid, QPalette::Dark, QPalette::Shadow}) {
+            if (pal.color(g, r) != derived.color(g, r)) {
+                pal.setColor(g, r, derived.color(g, r));
+                changed = true;
+            }
+        }
+    if (changed)
+        QApplication::setPalette(pal);  // only when something differs, so the palette-change event does not loop
+}
+
+// The theme can change while Cask runs (light/dark switch): the fix is applied again.
+class PaletteFixer : public QObject
+{
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject* obj, QEvent* e) override
+    {
+        if (e->type() == QEvent::ApplicationPaletteChange && obj == qApp)
+            fixDarkPalette();
+        return false;
+    }
+};
+
+}  // namespace
 
 int main(int argc, char* argv[])
 {
@@ -24,6 +64,8 @@ int main(int argc, char* argv[])
     QApplication app(argc, argv);
     app.setApplicationName("Cask");
     app.setApplicationVersion("0.1.0");
+    fixDarkPalette();
+    app.installEventFilter(new PaletteFixer(&app));
 
     Config& cfg = Config::instance();
     cfg.ensureLayout();
