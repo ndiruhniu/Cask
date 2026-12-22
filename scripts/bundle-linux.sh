@@ -8,7 +8,7 @@ DIR="$(cd "$1" && pwd)"
 BIN="$DIR/cask"
 LIB="$DIR/lib"
 PLUG="$LIB/plugins"
-KINDS="platforms xcbglintegrations platformthemes wayland-shell-integration wayland-decoration-client wayland-graphics-integration-client"
+KINDS="platforms xcbglintegrations platformthemes wayland-shell-integration wayland-decoration-client"
 for k in $KINDS; do mkdir -p "$PLUG/$k"; done
 mkdir -p "$LIB"
 
@@ -25,8 +25,9 @@ fi
 for p in "$QT_PLUGINS"/platforms/libqxcb.so "$QT_PLUGINS"/platforms/libqoffscreen.so "$QT_PLUGINS"/platforms/libqwayland*.so; do
   [ -f "$p" ] && cp -L "$p" "$PLUG/platforms/"
 done
-# Wayland: window management (xdg-shell), window decorations and the buffer integrations (EGL).
-for k in wayland-shell-integration wayland-decoration-client wayland-graphics-integration-client; do
+# Wayland: window management (xdg-shell) and window decorations. The graphics (EGL) integrations are not needed:
+# Cask is a Widgets app and draws with the shared-memory backing store.
+for k in wayland-shell-integration wayland-decoration-client; do
   cp -L "$QT_PLUGINS/$k"/*.so "$PLUG/$k/" 2>/dev/null || true
 done
 ls "$PLUG"/platforms/libqwayland*.so >/dev/null 2>&1 || echo "warning: no Wayland platform plugin in this Qt" >&2
