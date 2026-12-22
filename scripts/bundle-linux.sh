@@ -8,7 +8,7 @@ DIR="$(cd "$1" && pwd)"
 BIN="$DIR/cask"
 LIB="$DIR/lib"
 PLUG="$LIB/plugins"
-mkdir -p "$LIB" "$PLUG/platforms" "$PLUG/xcbglintegrations"
+mkdir -p "$LIB" "$PLUG/platforms" "$PLUG/xcbglintegrations" "$PLUG/platformthemes"
 
 QT_PLUGINS="$(find /usr/lib -type d -path '*/qt6/plugins' -print -quit)"
 [ -n "$QT_PLUGINS" ] || { echo "Qt plugins dir not found" >&2; exit 1; }
@@ -18,6 +18,11 @@ for p in libqxcb.so libqoffscreen.so; do
   [ -f "$QT_PLUGINS/platforms/$p" ] && cp -L "$QT_PLUGINS/platforms/$p" "$PLUG/platforms/"
 done
 cp -L "$QT_PLUGINS"/xcbglintegrations/*.so "$PLUG/xcbglintegrations/" 2>/dev/null || true
+# Platform themes: colours, fonts and dark mode of the desktop (the GTK theme; Qt chooses the plugin by the
+# desktop name). They use the system GTK 3, which is not bundled; without it the plugin is skipped.
+# Only plugins built for this Qt version are accepted, so the system's own theme plugins cannot be used.
+cp -L "$QT_PLUGINS"/platformthemes/*.so "$PLUG/platformthemes/" 2>/dev/null || true
+[ -f "$PLUG/platformthemes/libqgtk3.so" ] || echo "warning: no GTK platform theme (install qt6-gtk-platformtheme)" >&2
 
 # Which libraries to bundle (the rest, e.g. glibc/libGL, comes from the system).
 # libxkbcommon and libxkbcommon-x11 must come from the same build: the x11 part uses the internals of the
@@ -41,7 +46,7 @@ collect() {
 # Several passes to pull in dependencies of dependencies
 for _ in 1 2 3; do
   collect "$BIN"
-  for f in "$PLUG"/platforms/*.so "$PLUG"/xcbglintegrations/*.so "$LIB"/*.so*; do
+  for f in "$PLUG"/platforms/*.so "$PLUG"/xcbglintegrations/*.so "$PLUG"/platformthemes/*.so "$LIB"/*.so*; do
     [ -f "$f" ] && collect "$f"
   done
 done
@@ -49,7 +54,7 @@ done
 # RPATH: the binary looks in ./lib, libraries next to each other, plugins (lib/plugins/<kind>/) in ../..
 patchelf --set-rpath '$ORIGIN/lib' "$BIN"
 for f in "$LIB"/*.so*; do patchelf --set-rpath '$ORIGIN' "$f"; done
-for f in "$PLUG"/platforms/*.so "$PLUG"/xcbglintegrations/*.so; do
+for f in "$PLUG"/platforms/*.so "$PLUG"/xcbglintegrations/*.so "$PLUG"/platformthemes/*.so; do
   [ -f "$f" ] && patchelf --set-rpath '$ORIGIN/../..' "$f"
 done
 
@@ -57,7 +62,7 @@ done
 
 # Every binary we ship must resolve all its libraries, including the Qt plugins
 # (an unresolved plugin dependency only shows up at run time as "could not load the platform plugin").
-for f in "$BIN" "$PLUG"/platforms/*.so "$PLUG"/xcbglintegrations/*.so; do
+for f in "$BIN" "$PLUG"/platforms/*.so "$PLUG"/xcbglintegrations/*.so "$PLUG"/platformthemes/*.so; do
   [ -f "$f" ] || continue
   if ldd "$f" | grep -q 'not found'; then
     echo "Unresolved libraries in $f:" >&2
