@@ -15,6 +15,10 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # Official Qt (not the distribution's old one): its platform themes follow the desktop's colours and dark mode.
+  QT_VERSION: '6.8.3'
+
 jobs:
   # Built on the oldest supported base (glibc 2.35): the archive then runs on newer systems too.
   linux:
@@ -23,10 +27,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The system libraries are the ones the Qt xcb/GTK plugins link against (needed to configure and to resolve libraries).
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake ninja-build qt6-base-dev qt6-gtk-platformtheme libgl1-mesa-dev patchelf
+          sudo apt-get install -y --no-install-recommends cmake ninja-build libgl1-mesa-dev libglx-dev libgtk-3-0 patchelf python3-pip \
+            libxkbcommon-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+            libxcb-render-util0 libxcb-shape0 libxcb-sync1 libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1 libfontconfig1 libdbus-1-3
+
+      - name: Cache Qt
+        id: cache-qt
+        uses: actions/cache@v4
+        with:
+          path: Qt
+          key: qt-${{ env.QT_VERSION }}-linux-gcc_64
+
+      - name: Install Qt
+        if: steps.cache-qt.outputs.cache-hit != 'true'
+        run: |
+          pip install aqtinstall
+          python3 -m aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 --outputdir Qt
 
       - name: Check translations
         run: python3 scripts/check-translations.py
@@ -35,13 +55,14 @@ jobs:
       - name: Configure
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then version="${GITHUB_REF_NAME#v}"; else version="${GITHUB_SHA::7}"; fi
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCASK_VERSION="$version"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCASK_VERSION="$version" \
+            -DCMAKE_PREFIX_PATH="$PWD/Qt/$QT_VERSION/gcc_64"
 
       - name: Build
         run: cmake --build build
 
       - name: Bundle portable layout
-        run: bash scripts/bundle-linux.sh build/Cask
+        run: QT_DIR="$PWD/Qt/$QT_VERSION/gcc_64" bash scripts/bundle-linux.sh build/Cask
 
       # Exit code 124 means the process was still alive when the timeout hit, i.e. the window started.
       - name: Smoke test (offscreen)

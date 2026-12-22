@@ -10,19 +10,25 @@ LIB="$DIR/lib"
 PLUG="$LIB/plugins"
 mkdir -p "$LIB" "$PLUG/platforms" "$PLUG/xcbglintegrations" "$PLUG/platformthemes"
 
-QT_PLUGINS="$(find /usr/lib -type d -path '*/qt6/plugins' -print -quit)"
-[ -n "$QT_PLUGINS" ] || { echo "Qt plugins dir not found" >&2; exit 1; }
+# QT_DIR: the Qt installation prefix (with lib/ and plugins/); without it the system Qt 6 is used.
+if [ -n "${QT_DIR:-}" ]; then
+  QT_PLUGINS="$QT_DIR/plugins"
+  export LD_LIBRARY_PATH="$QT_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+else
+  QT_PLUGINS="$(find /usr/lib -type d -path '*/qt6/plugins' -print -quit)"
+fi
+[ -d "${QT_PLUGINS:-}" ] || { echo "Qt plugins dir not found" >&2; exit 1; }
 
 # Platform plugins
 for p in libqxcb.so libqoffscreen.so; do
   [ -f "$QT_PLUGINS/platforms/$p" ] && cp -L "$QT_PLUGINS/platforms/$p" "$PLUG/platforms/"
 done
 cp -L "$QT_PLUGINS"/xcbglintegrations/*.so "$PLUG/xcbglintegrations/" 2>/dev/null || true
-# Platform themes: colours, fonts and dark mode of the desktop (the GTK theme; Qt chooses the plugin by the
-# desktop name). They use the system GTK 3, which is not bundled; without it the plugin is skipped.
+# Platform themes: colours, fonts and dark mode of the desktop (GTK 3 and the XDG desktop portal; Qt chooses
+# the plugin by the desktop name). GTK 3 itself is not bundled; without it the plugin is skipped.
 # Only plugins built for this Qt version are accepted, so the system's own theme plugins cannot be used.
 cp -L "$QT_PLUGINS"/platformthemes/*.so "$PLUG/platformthemes/" 2>/dev/null || true
-[ -f "$PLUG/platformthemes/libqgtk3.so" ] || echo "warning: no GTK platform theme (install qt6-gtk-platformtheme)" >&2
+[ -f "$PLUG/platformthemes/libqgtk3.so" ] || echo "warning: no GTK platform theme" >&2
 
 # Which libraries to bundle (the rest, e.g. glibc/libGL, comes from the system).
 # libxkbcommon and libxkbcommon-x11 must come from the same build: the x11 part uses the internals of the
