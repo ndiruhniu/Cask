@@ -38,14 +38,14 @@ cp -L "$QT_PLUGINS"/xcbglintegrations/*.so "$PLUG/xcbglintegrations/" 2>/dev/nul
 cp -L "$QT_PLUGINS"/platformthemes/*.so "$PLUG/platformthemes/" 2>/dev/null || true
 [ -f "$PLUG/platformthemes/libqgtk3.so" ] || echo "warning: no GTK platform theme" >&2
 
-# Which libraries to bundle (the rest, e.g. glibc/libGL, comes from the system).
-# libxkbcommon and libxkbcommon-x11 must come from the same build: the x11 part uses the internals of the
-# main library, so a bundled -x11 next to a different system libxkbcommon crashes while Qt reads the keyboard.
+# Which libraries to bundle (the rest, e.g. glibc, libGL, X11, xcb, xkbcommon, wayland, freetype, fontconfig,
+# comes from the system). Besides Qt itself (and the ICU it was built with) only what a distribution may lack:
+# the small libraries Qt links dynamically (double-conversion, pcre2, md4c, libb2) and the two xcb libraries
+# that are missing on many systems (xcb-cursor, which Qt 6.5+ needs, and the xcb-util it depends on).
 want() {
   case "$(basename "$1")" in
     libQt6*|libicu*|libdouble-conversion*|libpcre2-16*|libmd4c*|libb2*) return 0 ;;
-    libxcb-*|libxkbcommon*) return 0 ;;  # all xcb extension libraries of the plugin (not libxcb.so itself)
-    libwayland-client*|libwayland-cursor*) return 0 ;;  # small; the protocol is negotiated with the compositor
+    libxcb-cursor*|libxcb-util.so*) return 0 ;;
     *) return 1 ;;
   esac
 }
