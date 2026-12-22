@@ -66,6 +66,15 @@ for _ in 1 2 3; do
   done
 done
 
+# Qt links libgthread-2.0, a stub that glib has not needed since 2.32 (the functions live in libglib) and that
+# newer distributions (e.g. openSUSE Tumbleweed) no longer ship: the dependency is dropped from our files.
+for f in "$BIN" "$LIB"/*.so* "$PLUG"/*/*.so; do
+  [ -f "$f" ] || continue
+  if patchelf --print-needed "$f" 2>/dev/null | grep -qx 'libgthread-2.0.so.0'; then
+    patchelf --remove-needed libgthread-2.0.so.0 "$f"
+  fi
+done
+
 # RPATH: the binary looks in ./lib, libraries next to each other, plugins (lib/plugins/<kind>/) in ../..
 patchelf --set-rpath '$ORIGIN/lib' "$BIN"
 for f in "$LIB"/*.so*; do patchelf --set-rpath '$ORIGIN' "$f"; done
