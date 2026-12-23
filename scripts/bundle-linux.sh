@@ -8,7 +8,7 @@ DIR="$(cd "$1" && pwd)"
 BIN="$DIR/cask"
 LIB="$DIR/lib"
 PLUG="$LIB/plugins"
-KINDS="platforms xcbglintegrations platformthemes wayland-shell-integration wayland-decoration-client"
+KINDS="platforms platforminputcontexts platformthemes wayland-shell-integration wayland-decoration-client"
 for k in $KINDS; do mkdir -p "$PLUG/$k"; done
 mkdir -p "$LIB"
 
@@ -27,11 +27,12 @@ for p in "$QT_PLUGINS"/platforms/libqxcb.so "$QT_PLUGINS"/platforms/libqoffscree
 done
 # Wayland: window management (xdg-shell) and window decorations. The graphics (EGL) integrations are not needed:
 # Cask is a Widgets app and draws with the shared-memory backing store.
-for k in wayland-shell-integration wayland-decoration-client; do
-  cp -L "$QT_PLUGINS/$k"/*.so "$PLUG/$k/" 2>/dev/null || true
-done
+# Only xdg-shell of the shell integrations: every current compositor supports it.
+cp -L "$QT_PLUGINS"/wayland-shell-integration/libxdg-shell.so "$PLUG/wayland-shell-integration/" 2>/dev/null || true
+cp -L "$QT_PLUGINS"/wayland-decoration-client/*.so "$PLUG/wayland-decoration-client/" 2>/dev/null || true
 ls "$PLUG"/platforms/libqwayland*.so >/dev/null 2>&1 || echo "warning: no Wayland platform plugin in this Qt" >&2
-cp -L "$QT_PLUGINS"/xcbglintegrations/*.so "$PLUG/xcbglintegrations/" 2>/dev/null || true
+# Input methods (IBus, compose key). No GL integrations of the xcb plugin: Cask draws with widgets, without OpenGL.
+cp -L "$QT_PLUGINS"/platforminputcontexts/*.so "$PLUG/platforminputcontexts/" 2>/dev/null || true
 # Platform themes: colours, fonts and dark mode of the desktop (GTK 3 and the XDG desktop portal; Qt chooses
 # the plugin by the desktop name). GTK 3 itself is not bundled; without it the plugin is skipped.
 # Only plugins built for this Qt version are accepted, so the system's own theme plugins cannot be used.
@@ -63,7 +64,7 @@ collect() {
 # Several passes to pull in dependencies of dependencies
 for _ in 1 2 3; do
   collect "$BIN"
-  for f in "$PLUG"/platforms/*.so "$PLUG"/xcbglintegrations/*.so "$PLUG"/platformthemes/*.so "$PLUG"/wayland-*/*.so "$LIB"/*.so*; do
+  for f in "$PLUG"/platforms/*.so "$PLUG"/platforminputcontexts/*.so "$PLUG"/platformthemes/*.so "$PLUG"/wayland-*/*.so "$LIB"/*.so*; do
     [ -f "$f" ] && collect "$f"
   done
 done
@@ -77,10 +78,13 @@ for f in "$BIN" "$LIB"/*.so* "$PLUG"/*/*.so; do
   fi
 done
 
+# Strip debug symbols before patchelf (strip can break a file that patchelf had to grow).
+strip --strip-unneeded "$LIB"/*.so* "$PLUG"/*/*.so 2>/dev/null || true
+
 # RPATH: the binary looks in ./lib, libraries next to each other, plugins (lib/plugins/<kind>/) in ../..
 patchelf --set-rpath '$ORIGIN/lib' "$BIN"
 for f in "$LIB"/*.so*; do patchelf --set-rpath '$ORIGIN' "$f"; done
-for f in "$PLUG"/platforms/*.so "$PLUG"/xcbglintegrations/*.so "$PLUG"/platformthemes/*.so "$PLUG"/wayland-*/*.so; do
+for f in "$PLUG"/platforms/*.so "$PLUG"/platforminputcontexts/*.so "$PLUG"/platformthemes/*.so "$PLUG"/wayland-*/*.so; do
   [ -f "$f" ] && patchelf --set-rpath '$ORIGIN/../..' "$f"
 done
 
@@ -88,7 +92,7 @@ done
 
 # Every binary we ship must resolve all its libraries, including the Qt plugins
 # (an unresolved plugin dependency only shows up at run time as "could not load the platform plugin").
-for f in "$BIN" "$PLUG"/platforms/*.so "$PLUG"/xcbglintegrations/*.so "$PLUG"/platformthemes/*.so "$PLUG"/wayland-*/*.so; do
+for f in "$BIN" "$PLUG"/platforms/*.so "$PLUG"/platforminputcontexts/*.so "$PLUG"/platformthemes/*.so "$PLUG"/wayland-*/*.so; do
   [ -f "$f" ] || continue
   if ldd "$f" | grep -q 'not found'; then
     echo "Unresolved libraries in $f:" >&2
