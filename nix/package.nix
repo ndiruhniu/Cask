@@ -26,6 +26,7 @@
   curl,
   gamemode,
   mangohud,
+  gst_all_1,
 
   # Sources of Cask (the `main` branch). The flake passes its pinned `cask-src` input here; without
   # the flake the latest `main` is fetched. Pass your own path or fetchFromGitHub to override.
@@ -75,34 +76,106 @@ let
     let
       # nixpkgs is moving the X11 libraries out of `xorg`; accept both spellings.
       x = new: old: pkgs.${new} or pkgs.xorg.${old};
+
+      # Packages the FHS lists explicitly: buildFHSEnv copies their libraries and binaries.
+      basePkgs = with pkgs; [
+        alsa-lib
+        fontconfig
+        freetype
+        gnutls
+        libGL
+        libpulseaudio
+        libusb1
+        libunwind # ntdll.so of the GE/Lutris builds
+        libxkbcommon
+        openal
+        sdl3
+        vulkan-loader
+        (x "libx11" "libX11")
+        (x "libxcomposite" "libXcomposite")
+        (x "libxcursor" "libXcursor")
+        (x "libxext" "libXext")
+        (x "libxi" "libXi")
+        (x "libxinerama" "libXinerama")
+        (x "libxrandr" "libXrandr")
+        (x "libxrender" "libXrender")
+        (x "libxxf86vm" "libXxf86vm")
+      ];
+
+      # Wine's Media Foundation plays video through winegstreamer → GStreamer. Without GStreamer
+      # MF cannot start and a game hangs on its first video screen (Atomic Heart: the NORA
+      # «ВЫБЕРИТЕ НАВЫК» screen: the cursor moves, keys and clicks do nothing).
+      # Listing the gst packages is not enough: buildFHSEnv copies only the packages it is given
+      # and does not pull their transitive dependencies (ffmpeg, codecs, orc, …), so
+      # winegstreamer.so cannot load the plugins and the pipeline fails to negotiate caps.
+      gstPkgs = with pkgs; [
+        gst_all_1.gstreamer
+        gst_all_1.gst-plugins-base
+        gst_all_1.gst-plugins-good
+        gst_all_1.gst-libav
+        glib # libgobject/libglib: required by the gst libraries and by winegstreamer.so
+      ];
+
+      gstClosure = pkgs.closureInfo { rootPaths = gstPkgs; };
+
+      # Store paths the rootfs already gets: the listed packages plus buildFHSEnv's own base set
+      # (see baseTargetPaths in nixpkgs build-fhsenv-bubblewrap/buildFHSEnv.nix: glibc_multi,
+      # gcc.cc.lib, coreutils, …). The bundle below is one flat directory of symlinks, so a second
+      # build of the same soname would win over the FHS one — these paths are skipped.
+      fhsProvidedPaths = lib.concatMap (p: map (o: p.${o} or "") (p.outputs or [ "out" ])) (
+        basePkgs
+        ++ gstPkgs
+        ++ (with pkgs; [
+          glibcLocales
+          glibc
+          glibc_multi
+          gcc.cc.lib
+          bashInteractiveFHS
+          coreutils
+          less
+          shadow
+          su
+          gawk
+          diffutils
+          findutils
+          gnused
+          gnugrep
+          gnutar
+          gzip
+          bzip2
+          xz
+        ])
+      );
+
+      gstRuntimeLibs = pkgs.runCommand "cask-gst-runtime-libs" { } ''
+        mkdir -p $out/lib
+        fhs_provided=" ${lib.concatStringsSep " " fhsProvidedPaths} "
+        while IFS= read -r p; do
+          # already in the rootfs (listed packages and the buildFHSEnv base)
+          case "$fhs_provided" in *" $p "*) continue ;; esac
+          # libgcc_s (gcc-*-libgcc / xgcc-*-libgcc): the FHS base brings its own
+          case "$p" in *-libgcc) continue ;; esac
+          # libwayland-client in the rootfs makes Wine 11 pick winewayland.drv instead of
+          # winex11, and exclusive fullscreen does not work there. Keep winex11.
+          case "$p" in *-wayland-*) continue ;; esac
+          if [ -d "$p/lib" ]; then
+            for f in "$p"/lib/*.so "$p"/lib/*.so.*; do
+              [ -e "$f" ] || continue
+              ln -sfn "$f" "$out/lib/$(basename "$f")"
+            done
+          fi
+        done < ${gstClosure}/store-paths
+      '';
     in
-    with pkgs;
-    [
-      alsa-lib
-      fontconfig
-      freetype
-      gnutls
-      libGL
-      libpulseaudio
-      libusb1
-      libunwind # ntdll.so of the GE/Lutris builds
-      libxkbcommon
-      openal
-      sdl3
-      vulkan-loader
-      (x "libx11" "libX11")
-      (x "libxcomposite" "libXcomposite")
-      (x "libxcursor" "libXcursor")
-      (x "libxext" "libXext")
-      (x "libxi" "libXi")
-      (x "libxinerama" "libXinerama")
-      (x "libxrandr" "libXrandr")
-      (x "libxrender" "libXrender")
-      (x "libxxf86vm" "libXxf86vm")
-    ];
+    basePkgs
+    ++ lib.optionals pkgs.stdenv.hostPlatform.is64bit (
+      gstPkgs
+      ++ [ gstRuntimeLibs ]
+    );
 
   fhsProfile = ''
     export LD_LIBRARY_PATH=/run/opengl-driver/lib:/run/opengl-driver-32/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+    export GST_PLUGIN_SYSTEM_PATH_1_0="${gst_all_1.gstreamer}/lib/gstreamer-1.0:${gst_all_1.gst-plugins-base}/lib/gstreamer-1.0:${gst_all_1.gst-plugins-good}/lib/gstreamer-1.0:${gst_all_1.gst-libav}/lib/gstreamer-1.0''${GST_PLUGIN_SYSTEM_PATH_1_0:+:$GST_PLUGIN_SYSTEM_PATH_1_0}"
   '';
 
   # `bin/cask`: sets the root and starts the wrapped binary. The Nix parts are expanded when the
